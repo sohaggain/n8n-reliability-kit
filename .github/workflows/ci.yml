@@ -1,0 +1,66 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      orders:
+        description: Orders per set-up in the benchmark
+        default: "300"
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_PASSWORD: postgres, POSTGRES_DB: rkit_test }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 20
+    strategy:
+      matrix:
+        python: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ matrix.python }}", cache: pip }
+      - run: pip install -e ".[dev]" pip-audit
+      - run: ruff format --check . && ruff check . && mypy
+      - run: pytest -q
+      - run: pip-audit --skip-editable
+  n8n:
+    name: Real n8n, killed half-way
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      RKIT_INGEST_TOKEN: demo-ingest-token
+      RKIT_ADMIN_TOKEN: demo-admin-token
+      WORKFLOWS: ./all-workflows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install httpx
+      - run: mkdir all-workflows && cp n8n/workflows/*.json benchmarks/workflows/*.json all-workflows/
+      - run: docker compose up --build --detach --wait --wait-timeout 400
+      - run: >-
+          python benchmarks/run.py --orders ${{ inputs.orders || 60 }}
+          --kill-n8n "docker compose kill n8n" --start-n8n "docker compose start n8n"
+          --n8n-version "$(docker compose exec -T n8n n8n --version | tail -1) (Docker, GitHub Actions)"
+          --out results.json
+      - name: No order lost or repeated with the kit
+        run: |
+          python - <<'PY'
+          import json
+          kit = json.load(open("results.json"))["results"]["kit"]
+          assert kit["messages_accepted"] == kit["messages_sent"], kit
+          assert kit["extra_invoices"] == 0, kit
+          assert kit["orders_without_invoice"] <= kit["steps_marked_unknown"], kit
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: benchmark, path: results.json }
+      - if: failure()
+        run: docker compose logs --tail 150

@@ -1,0 +1,61 @@
+{
+  "id": "plainOrders00001",
+  "name": "Orders, plain",
+  "active": false,
+  "nodes": [
+    {
+      "id": "order-received",
+      "name": "Order received",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "plain",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "webhookId": "plain"
+    },
+    {
+      "id": "create-invoice",
+      "name": "Create invoice",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://crm:9000/invoices",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"order\": {{ JSON.stringify(String($json.body.order.id)) }} }",
+        "options": {
+          "timeout": 3000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Order received": {
+      "main": [
+        [
+          {
+            "node": "Create invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

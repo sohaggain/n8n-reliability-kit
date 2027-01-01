@@ -1,0 +1,66 @@
+{
+  "id": "rkitFailure00001",
+  "name": "Report failures to the kit",
+  "active": false,
+  "nodes": [
+    {
+      "id": "when-a-workflow-fails",
+      "name": "When a workflow fails",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "send-to-the-kit",
+      "name": "Send to the kit",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://kit:8000/failures",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ workflow_id: String($json.workflow.id), workflow_name: $json.workflow.name, execution_id: $json.execution?.id, execution_url: $json.execution?.url, node: $json.execution?.lastNodeExecuted, message: String($json.execution?.error?.message ?? $json.trigger?.error?.message ?? \"unknown error\").slice(0, 4000) }) }}",
+        "options": {
+          "timeout": 10000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "rkitWorkflowAuth",
+          "name": "Reliability kit"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When a workflow fails": {
+      "main": [
+        [
+          {
+            "node": "Send to the kit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

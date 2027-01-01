@@ -1,0 +1,40 @@
+{
+  "date": "2027-01-01",
+  "n8n": "2.50.24 (npm, macOS)",
+  "faults": "CRM: 20% refused, 3% silent. n8n killed once per set-up, started again after 5 s.",
+  "results": {
+    "plain": {
+      "orders": 300,
+      "messages_sent": 366,
+      "messages_accepted": 118,
+      "orders_without_invoice": 199,
+      "orders_with_extra_invoices": 22,
+      "extra_invoices": 22,
+      "waiting_for_a_person": 0,
+      "steps_marked_unknown": 0,
+      "seconds": 17.0
+    },
+    "plain-retry": {
+      "orders": 300,
+      "messages_sent": 366,
+      "messages_accepted": 266,
+      "orders_without_invoice": 77,
+      "orders_with_extra_invoices": 48,
+      "extra_invoices": 52,
+      "waiting_for_a_person": 0,
+      "steps_marked_unknown": 0,
+      "seconds": 45.1
+    },
+    "kit": {
+      "orders": 300,
+      "messages_sent": 366,
+      "messages_accepted": 366,
+      "orders_without_invoice": 0,
+      "orders_with_extra_invoices": 0,
+      "extra_invoices": 0,
+      "waiting_for_a_person": 10,
+      "steps_marked_unknown": 10,
+      "seconds": 73.4
+    }
+  }
+}

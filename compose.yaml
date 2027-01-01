@@ -1,0 +1,72 @@
+# docker compose up --build
+# Everything runs on this computer. No accounts or API keys are needed.
+# The default tokens below are for this demo only: copy .env.example to .env and change them for real use.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-demo-password}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./demo/databases.sql:/docker-entrypoint-initdb.d/databases.sql:ro
+    healthcheck:
+      test: pg_isready -U postgres -d n8n
+      interval: 3s
+      retries: 20
+
+  kit:
+    build: .
+    environment:
+      RKIT_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-demo-password}@postgres:5432/rkit
+      RKIT_INGEST_TOKEN: ${RKIT_INGEST_TOKEN:-demo-ingest-token}
+      RKIT_WORKFLOW_TOKEN: ${RKIT_WORKFLOW_TOKEN:-demo-workflow-token}
+      RKIT_ADMIN_TOKEN: ${RKIT_ADMIN_TOKEN:-demo-admin-token}
+      RKIT_ALERT_WEBHOOK_URL: ${RKIT_ALERT_WEBHOOK_URL:-http://crm:9000/alerts}
+      RKIT_BACKOFF_CAP_SECONDS: 20
+      RKIT_WORKER_CONCURRENCY: 10
+      RKIT_ROUTES: >-
+        {"orders": {"url": "http://n8n:5678/webhook/orders", "timeout_seconds": 15, "max_attempts": 12,
+        "key_path": "order.id", "headers": {"X-Kit-Auth": "${N8N_WEBHOOK_TOKEN:-demo-webhook-token}"}}}
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: unless-stopped
+
+  n8n:
+    image: n8nio/n8n:${N8N_VERSION:-3.7.9}
+    entrypoint: ["/bin/sh", "/kit-start.sh"]
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_DATABASE: n8n
+      DB_POSTGRESDB_USER: postgres
+      DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD:-demo-password}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-demo-encryption-key}
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      RKIT_WORKFLOW_TOKEN: ${RKIT_WORKFLOW_TOKEN:-demo-workflow-token}
+      N8N_WEBHOOK_TOKEN: ${N8N_WEBHOOK_TOKEN:-demo-webhook-token}
+    volumes:
+      - n8n:/home/node/.n8n
+      - ./n8n/start.sh:/kit-start.sh:ro
+      - ${WORKFLOWS:-./n8n/workflows}:/kit:ro
+    ports: ["127.0.0.1:5678:5678"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: wget -qO- http://127.0.0.1:5678/healthz
+      interval: 5s
+      start_period: 120s
+      retries: 10
+
+  # A pretend CRM that fails on purpose.
+  crm:
+    build: .
+    command: ["uvicorn", "demo.crm:app", "--host", "0.0.0.0", "--port", "9000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:9000/invoices', timeout=3)"]
+      interval: 5s
+    ports: ["127.0.0.1:9000:9000"]
+
+volumes:
+  postgres:
+  n8n:

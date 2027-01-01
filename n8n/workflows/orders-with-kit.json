@@ -1,0 +1,530 @@
+{
+  "id": "rkitOrders0000001",
+  "name": "Orders with the kit",
+  "active": false,
+  "nodes": [
+    {
+      "id": "order-received",
+      "name": "Order received",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "orders",
+        "responseMode": "responseNode",
+        "options": {},
+        "authentication": "headerAuth"
+      },
+      "webhookId": "orders",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "rkitWebhookAuth",
+          "name": "Calls from the kit"
+        }
+      }
+    },
+    {
+      "id": "claim-the-step",
+      "name": "Claim the step",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://kit:8000/steps/claim",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"scope\": \"create-invoice\", \"key\": {{ JSON.stringify(String($('Order received').item.json.body.order.id)) }}, \"lease_seconds\": 30, \"on_expired\": \"hold\" }",
+        "options": {
+          "timeout": 10000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "rkitWorkflowAuth",
+          "name": "Reliability kit"
+        }
+      }
+    },
+    {
+      "id": "may-run-",
+      "name": "May run?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c",
+              "leftValue": "={{ $json.decision }}",
+              "rightValue": "run",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "create-invoice",
+      "name": "Create invoice",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        -120
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://crm:9000/invoices",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"order\": {{ JSON.stringify(String($('Order received').item.json.body.order.id)) }} }",
+        "options": {
+          "timeout": 3000
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "mark-as-done",
+      "name": "Mark as done",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        920,
+        -220
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://kit:8000/steps/complete",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"scope\": \"create-invoice\", \"key\": {{ JSON.stringify(String($('Order received').item.json.body.order.id)) }}, \"claim_id\": \"{{ $('Claim the step').item.json.claim_id }}\", \"result\": {{ JSON.stringify($json) }} }",
+        "options": {
+          "timeout": 10000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 500,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "rkitWorkflowAuth",
+          "name": "Reliability kit"
+        }
+      }
+    },
+    {
+      "id": "refused-for-certain-",
+      "name": "Refused for certain?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        920,
+        -40
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c",
+              "leftValue": "={{ [400, 401, 403, 404, 409, 422, 429, 503].includes(Number($json.error.status ?? $json.error.httpCode)) }}",
+              "rightValue": null,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "release-the-step",
+      "name": "Release the step",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1160,
+        -100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://kit:8000/steps/release",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"scope\": \"create-invoice\", \"key\": {{ JSON.stringify(String($('Order received').item.json.body.order.id)) }}, \"claim_id\": \"{{ $('Claim the step').item.json.claim_id }}\" }",
+        "options": {
+          "timeout": 10000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 500,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "rkitWorkflowAuth",
+          "name": "Reliability kit"
+        }
+      }
+    },
+    {
+      "id": "why-not",
+      "name": "Why not?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        680,
+        200
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "skip",
+                    "leftValue": "={{ $json.decision }}",
+                    "rightValue": "skip",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "skip"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "busy",
+                    "leftValue": "={{ $json.decision }}",
+                    "rightValue": "busy",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "busy"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "unknown",
+                    "leftValue": "={{ $json.decision }}",
+                    "rightValue": "unknown",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "unknown"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "done",
+      "name": "Done",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1160,
+        -240
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"message\": \"done\"}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "try-again",
+      "name": "Try again",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1380,
+        -100
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"message\": \"The CRM refused the invoice. Nothing was created.\"}",
+        "options": {
+          "responseCode": 503
+        }
+      }
+    },
+    {
+      "id": "ask-a-person",
+      "name": "Ask a person",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1160,
+        60
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"message\": \"The CRM did not answer. Check whether the invoice exists.\"}",
+        "options": {
+          "responseCode": 422
+        }
+      }
+    },
+    {
+      "id": "done-before",
+      "name": "Done before",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        920,
+        140
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"message\": \"done before\"}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "still-running",
+      "name": "Still running",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        920,
+        280
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"message\": \"Another run is working on this step.\"}",
+        "options": {
+          "responseCode": 409
+        }
+      }
+    },
+    {
+      "id": "ask-a-person-again",
+      "name": "Ask a person again",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        920,
+        420
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"message\": \"An earlier run stopped here. Check whether the invoice exists.\"}",
+        "options": {
+          "responseCode": 422
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Order received": {
+      "main": [
+        [
+          {
+            "node": "Claim the step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim the step": {
+      "main": [
+        [
+          {
+            "node": "May run?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "May run?": {
+      "main": [
+        [
+          {
+            "node": "Create invoice",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Why not?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create invoice": {
+      "main": [
+        [
+          {
+            "node": "Mark as done",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Refused for certain?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark as done": {
+      "main": [
+        [
+          {
+            "node": "Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Refused for certain?": {
+      "main": [
+        [
+          {
+            "node": "Release the step",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ask a person",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Release the step": {
+      "main": [
+        [
+          {
+            "node": "Try again",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Why not?": {
+      "main": [
+        [
+          {
+            "node": "Done before",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Still running",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ask a person again",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "rkitFailure00001"
+  },
+  "pinData": {}
+}

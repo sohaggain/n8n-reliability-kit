@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>n8n reliability kit</title>
+<style nonce="{{nonce}}">
+:root{color-scheme:dark;--bg:#071226;--line:#2a4a7d;--text:#f5f1e6;--soft:#a9b7ce;--gold:#e9b949;--red:#ff8a73}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif}
+main{max-width:1100px;margin:auto;padding:2rem 1.25rem}h1{font-size:1.6rem;margin:0 0 1.5rem}h2{font-size:1.1rem;margin:2.5rem 0 .75rem}
+.top{display:flex;flex-wrap:wrap;gap:2.5rem}.top div strong{display:block;font-size:2rem;line-height:1.1}.top div,.soft{color:var(--soft)}.top strong{color:var(--text)}.dead strong{color:var(--red)}
+.scroll{overflow-x:auto}table{width:100%;min-width:640px;border-collapse:collapse}th,td{text-align:left;padding:.6rem .8rem .6rem 0;border-top:1px solid var(--line);vertical-align:top}th{color:var(--soft);font-weight:500}
+button,input{font:inherit;border-radius:3px;padding:.5rem .9rem;border:1px solid var(--line);background:#0c1f3f;color:var(--text)}button{cursor:pointer}button.main{background:var(--gold);color:#071226;border-color:var(--gold);font-weight:600}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}form{display:flex;flex-wrap:wrap;gap:.75rem;align-items:end}label{display:grid;gap:.3rem}[hidden]{display:none!important}
+</style></head><body><main>
+<h1>Reliability kit</h1>
+<form id="login"><label>Admin token <input id="token" type="password" autocomplete="off" required></label><button class="main">Open</button></form>
+<p id="note" role="status" class="soft"></p>
+<div id="view" hidden>
+<div class="top" id="stats"></div>
+<h2>Dead events</h2><p><button class="main" id="all">Replay all dead events</button></p>
+<div class="scroll"><table><thead><tr><th>Route</th><th>Key</th><th>Attempts</th><th>Last error</th><th></th></tr></thead><tbody id="dead"></tbody></table></div>
+<h2>Steps with an unknown result</h2><p class="soft">The workflow stopped after starting these. Check the other system, then say what happened.</p>
+<div class="scroll"><table><thead><tr><th>Step</th><th>Key</th><th></th></tr></thead><tbody id="steps"></tbody></table></div>
+<h2>Workflow failures</h2>
+<div class="scroll"><table><thead><tr><th>Workflow</th><th>Node</th><th>Message</th><th>Time</th></tr></thead><tbody id="fails"></tbody></table></div>
+</div></main>
+<script nonce="{{nonce}}">
+const $ = id => document.getElementById(id); let token = '', timer;
+const call = async (path, body) => { const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }); const d = await r.json(); if (!r.ok) throw new Error(d.detail || r.status); return d; };
+const button = (text, act) => { const b = document.createElement('button'); b.textContent = text; b.onclick = async () => { b.disabled = true; try { await act(); } catch (e) { $('note').textContent = e.message; } await load(); }; return b; };
+const fill = (id, rows, empty) => { $(id).replaceChildren(...(rows.length ? rows : [[empty]]).map(cells => { const tr = document.createElement('tr'); cells.forEach(c => { const td = document.createElement('td'); td.append(...[c ?? ''].flat()); tr.append(td); }); return tr; })); };
+async function load() {
+  const [stats, dead, steps, fails] = await Promise.all(['stats', 'events?status=dead', 'steps/unknown', 'failures?limit=20'].map(p => call('/' + p)));
+  const n = s => stats.filter(x => x.status === s).reduce((a, x) => a + x.n, 0);
+  $('stats').replaceChildren(...[['delivered', 'Delivered'], ['pending', 'Waiting'], ['dead', 'Dead']].map(([k, t]) => { const d = document.createElement('div'), b = document.createElement('strong'); d.className = k; b.textContent = n(k) + (k === 'pending' ? n('delivering') : 0); d.append(b, t); return d; }));
+  $('all').hidden = !dead.length;
+  fill('dead', dead.map(e => [e.route, e.idempotency_key, String(e.attempts), e.last_error, button('Replay', () => call(`/events/${e.id}/replay`, {}))]), 'None');
+  fill('steps', steps.map(s => [s.scope, s.key, [button('It happened', () => call('/steps/resolve', { ...s, happened: true })), ' ', button('It did not', () => call('/steps/resolve', { ...s, happened: false }))]]), 'None');
+  fill('fails', fails.map(f => [f.workflow_name, f.node, f.message, new Date(f.at).toLocaleString()]), 'None');
+}
+$('all').onclick = async () => { const r = await call('/replay', { limit: 1000 }); $('note').textContent = `${r.replayed} events queued again`; load(); };
+$('login').onsubmit = async e => { e.preventDefault(); token = $('token').value; try { await load(); $('login').hidden = true; $('view').hidden = false; $('note').textContent = ''; clearInterval(timer); timer = setInterval(() => { if (!document.hidden && !document.activeElement?.closest('table')) load().catch(() => { $('note').textContent = 'Connection lost. Trying again.'; }); }, 5000); } catch (err) { $('note').textContent = err.message; } };
+</script></body></html>
