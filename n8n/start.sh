@@ -23,7 +23,6 @@ wait_for() {
 n8n start &
 n8n=$!
 trap 'kill -TERM "$n8n"; wait "$n8n"' TERM INT
-# n8n 3 creates its encryption key on the first start, and cannot import credentials before that.
 wait_for /healthz GET 200
 
 umask 077
@@ -36,7 +35,14 @@ cat > "$tmp/credentials.json" <<JSON
    "data": {"name": "X-Kit-Auth", "value": "$webhook_token"}}
 ]
 JSON
-n8n import:credentials --input="$tmp/credentials.json"
+# n8n 3 creates its encryption key during the first start, sometimes after it reports healthy.
+# Credentials cannot be imported before that, so try again for a while.
+tries=0
+until n8n import:credentials --input="$tmp/credentials.json"; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 20 ] && kill -0 "$n8n" || exit 1
+  sleep 3
+done
 rm -rf "$tmp"
 for file in "$dir"/*.json; do
   n8n import:workflow --input="$file"

@@ -1,6 +1,6 @@
 [project]
 name = "n8n-reliability-kit"
-version = "0.1.0"
+version = "0.1.1"
 description = "Idempotency, retries, dead letters, alerts and replay for n8n workflows"
 readme = "README.md"
 requires-python = ">=3.12"

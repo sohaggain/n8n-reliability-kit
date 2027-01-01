@@ -27,7 +27,7 @@ def test_nothing_accepted_is_lost_when_the_kit_is_killed(sql):
     class Target(BaseHTTPRequestHandler):
         def do_POST(self):
             self.rfile.read(int(self.headers["Content-Length"]))
-            time.sleep(0.05)
+            time.sleep(0.2)  # slow enough that 100 events cannot finish before the kill
             arrived[self.headers["Idempotency-Key"]] += 1
             self.send_response(200)
             self.send_header("Content-Length", "0")
@@ -62,12 +62,16 @@ def test_nothing_accepted_is_lost_when_the_kit_is_killed(sql):
                 time.sleep(0.1)
         raise AssertionError("the kit did not start")
 
+    # Before the start: the kit would deliver what an earlier test left behind.
+    sql("DROP TABLE IF EXISTS attempts, events, steps, failures, alerts")
     process = start()
     try:
-        sql("TRUNCATE events, attempts, steps, failures, alerts")
         for n in range(100):
             headers = {"Authorization": "Bearer ingest-token-for-tests", "Idempotency-Key": f"k{n}"}
             assert httpx.post(f"http://127.0.0.1:{port}/in/orders", json={}, headers=headers).status_code == 202
+        deadline = time.monotonic() + 20
+        while not arrived and time.monotonic() < deadline:
+            time.sleep(0.01)
         process.kill()
         process.wait()
         assert 0 < len(arrived) < 100, "the kill must land in the middle of the work"
