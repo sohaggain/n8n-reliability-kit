@@ -51,7 +51,17 @@ This starts PostgreSQL, the kit, n8n with two ready workflows, and a pretend CRM
 
 ## Results
 
-<!-- results -->
+300 orders, 366 messages, because one order in five arrives twice. The pretend CRM refuses 20% of calls and silently accepts 3%. n8n is killed with no warning about half-way and started again after five seconds.
+
+| n8n 3.7.9, GitHub Actions, 1 January 2027 | Orders with no invoice | Extra invoices | Left for a person |
+|---|---|---|---|
+| Plain workflow, sender calls once | 262 | 6 | 0 |
+| n8n's Retry On Fail, sender tries 3 times | 77 | 52 | 0 |
+| **This kit**, sender tries 3 times | **0** | **0** | 10 |
+
+The ten orders left for a person all have their invoice. The CRM went silent or n8n died at that moment, and the kit asks instead of guessing.
+
+Two runs on a laptop with n8n 2.50.24 gave the same result for the kit. The other two rows change with the timing of the crash: 199 and 199 missing for the plain workflow, 77 and 102 with retries. The test is hard on purpose, so read it as "what breaks", not as your own error rate. Scripts and raw results are in [`benchmarks/`](benchmarks). To repeat the run on GitHub, start the CI workflow by hand.
 
 ## Use it with your workflow
 
@@ -111,7 +121,7 @@ The tests use a real PostgreSQL. One kills the kit with `SIGKILL` while it deliv
 - It does not check the signatures of specific senders such as Stripe. Verify them in front of the kit.
 - Events are not delivered in order.
 - A failure after the side effect and before "mark as done" needs a person, by design.
-- Tested with n8n 2.50.24 and the version in `compose.yaml`. n8n's queue mode is not tested.
+- Tested with n8n 2.50.24 and 3.7.9. n8n's queue mode is not tested.
 
 ## Licence
 

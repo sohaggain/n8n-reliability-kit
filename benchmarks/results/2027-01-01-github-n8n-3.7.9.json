@@ -1,0 +1,40 @@
+{
+  "date": "2027-01-01",
+  "n8n": "3.7.9 (Docker, GitHub Actions)",
+  "faults": "CRM: 20% refused, 3% silent. n8n killed once per set-up, started again after 5 s.",
+  "results": {
+    "plain": {
+      "orders": 300,
+      "messages_sent": 366,
+      "messages_accepted": 43,
+      "orders_without_invoice": 262,
+      "orders_with_extra_invoices": 6,
+      "extra_invoices": 6,
+      "waiting_for_a_person": 0,
+      "steps_marked_unknown": 0,
+      "seconds": 17.4
+    },
+    "plain-retry": {
+      "orders": 300,
+      "messages_sent": 366,
+      "messages_accepted": 266,
+      "orders_without_invoice": 77,
+      "orders_with_extra_invoices": 48,
+      "extra_invoices": 52,
+      "waiting_for_a_person": 0,
+      "steps_marked_unknown": 0,
+      "seconds": 45.2
+    },
+    "kit": {
+      "orders": 300,
+      "messages_sent": 366,
+      "messages_accepted": 366,
+      "orders_without_invoice": 0,
+      "orders_with_extra_invoices": 0,
+      "extra_invoices": 0,
+      "waiting_for_a_person": 10,
+      "steps_marked_unknown": 10,
+      "seconds": 72.5
+    }
+  }
+}
