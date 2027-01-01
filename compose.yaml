@@ -53,9 +53,9 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
     healthcheck:
-      test: wget -qO- http://127.0.0.1:5678/healthz
+      test: test -f /home/node/.n8n/kit-ready && wget -qO- http://127.0.0.1:5678/healthz
       interval: 5s
-      start_period: 120s
+      start_period: 300s
       retries: 10
 
   # A pretend CRM that fails on purpose.
